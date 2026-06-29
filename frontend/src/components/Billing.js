@@ -2,174 +2,272 @@ import React, { useState, useEffect } from 'react';
 import TopNavbar from './TopNavbar';
 
 function Billing() {
-  const [products, setProducts] = useState([]);
-  const [cart, setCart] = useState([]);
-  const [alert, setAlert] = useState('');
-  const [bill, setBill] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [products,        setProducts]        = useState([]);
+  const [cart,            setCart]            = useState([]);
+  const [alertMsg,        setAlertMsg]        = useState('');
+  const [bill,            setBill]            = useState(null);
+  const [searchTerm,      setSearchTerm]      = useState('');
   const [discountPercent, setDiscountPercent] = useState(0);
-  const [paymentMode, setPaymentMode] = useState('Cash');
+  const [paymentMode,     setPaymentMode]     = useState('Cash');
   const token = localStorage.getItem('token');
 
   useEffect(() => {
     fetch('/api/products', { headers: { Authorization: `Bearer ${token}` } })
-      .then(res => res.json())
+      .then(r => r.json())
       .then(setProducts);
-  }, []);
+  }, [token]);
 
-  const addToCart = p => {
-    const exists = cart.find(i => i.productId === p._id);
-    if (exists) return setAlert('Already in cart');
-    setCart([...cart, { productId: p._id, name: p.name, price: p.sellingPrice, quantity: 1 }]);
+  const showAlert = (msg) => {
+    setAlertMsg(msg);
+    setTimeout(() => setAlertMsg(''), 3000);
   };
 
-  const updateQty = (id, qty) => setCart(cart.map(i => i.productId === id ? { ...i, quantity: qty } : i));
-  const removeFromCart = id => setCart(cart.filter(i => i.productId !== id));
+  const addToCart = (p) => {
+    if (cart.find(i => i.productId === p._id)) return showAlert('Already in cart');
+    setCart(prev => [...prev, { productId: p._id, name: p.name, price: p.sellingPrice, quantity: 1 }]);
+  };
 
-  const total = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const tax = +(total * 0.05).toFixed(2);
+  const updateQty = (id, qty) =>
+    setCart(prev => prev.map(i => i.productId === id ? { ...i, quantity: Math.max(1, qty) } : i));
+
+  const removeFromCart = (id) => setCart(prev => prev.filter(i => i.productId !== id));
+
+  const total       = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const tax         = +(total * 0.05).toFixed(2);
   const discountVal = +(total * (discountPercent / 100)).toFixed(2);
   const finalAmount = +(total + tax - discountVal).toFixed(2);
 
   const handleCheckout = async () => {
-    setAlert('');
+    setAlertMsg('');
     const res = await fetch('/api/billing/bill', {
-      method: 'POST',
+      method:  'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        cart: cart.map(i => ({ productId: i.productId, quantity: i.quantity })),
+      body:    JSON.stringify({
+        cart:    cart.map(i => ({ productId: i.productId, quantity: i.quantity })),
         discount: discountPercent,
-        paymentMode
+        paymentMode,
       }),
     });
-    if (res.ok) {
-      setBill(await res.json());
-      setCart([]);
-    } else {
-      setAlert((await res.json()).message);
-    }
+    if (res.ok) { setBill(await res.json()); setCart([]); }
+    else        { showAlert((await res.json()).message); }
   };
 
-  const filteredProducts = products.filter(p =>
+  const filtered = products.filter(p =>
     p.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const payIcons = { Cash: '💵', UPI: '📱', Card: '💳' };
+
   return (
-    <div className='billing-page'>
+    <div className="page-wrapper">
+      <div className="page-bg" />
       <TopNavbar />
-      <div className='container' style={{ background: 'rgba(255, 255, 255, 0.1)', backdropFilter: 'blur(10px)', zIndex: 1, position: 'relative', width: '90%', maxWidth: '1200px', display: 'flex', flexWrap: 'wrap', gap: '20px' }}>
 
-        {/* Left Side: Product Selection */}
-        <div style={{ flex: '1 1 400px', minWidth: '300px' }}>
-          <h2>Billing Counter</h2>
-          {alert && <div className='alert'>{alert}</div>}
+      <div className="page-content">
 
-          <div style={{ marginBottom: '20px' }}>
-            <input
-              type="text"
-              placeholder="Search product (name / scan)..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              style={{ padding: '12px', fontSize: '1.1rem' }}
-            />
+        {/* Page Title */}
+        <div className="page-title">
+          <div className="page-title-icon">🧾</div>
+          <div>
+            <h2>Billing Counter</h2>
+            <p>Add products to cart and generate invoice</p>
           </div>
+        </div>
 
-          <div style={{ maxHeight: '400px', overflowY: 'auto', background: 'rgba(0,0,0,0.1)', borderRadius: '12px', padding: '10px' }}>
-            <ul style={{ listStyle: 'none', padding: 0 }}>
-              {filteredProducts.map(p => (
-                <li key={p._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-                  <div>
-                    <strong>{p.name}</strong> <br />
-                    <small>${p.sellingPrice} | Stock: {p.quantity}</small>
+        {alertMsg && <div className="alert alert-error">⚠ {alertMsg}</div>}
+
+        <div className="billing-layout">
+
+          {/* ── LEFT: Product catalog ─────────────────── */}
+          <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '20px 20px 14px' }}>
+              <h3 style={{ marginBottom: 14, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-secondary)' }}>
+                Products ({filtered.length})
+              </h3>
+              <div className="search-bar-wrapper">
+                <span className="search-icon">🔍</span>
+                <input
+                  id="product-search"
+                  type="text"
+                  placeholder="Search by product name…"
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="product-list-container" style={{ border: 'none', borderRadius: 0, maxHeight: 500 }}>
+              {filtered.length === 0 && (
+                <p style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>No products found.</p>
+              )}
+              {filtered.map(p => (
+                <div key={p._id} className="product-row">
+                  <div className="product-row-info">
+                    <strong>{p.name}</strong>
+                    <span>₹{p.sellingPrice} &nbsp;·&nbsp; Stock: {p.quantity}</span>
                   </div>
-                  <button className='btn' onClick={() => addToCart(p)} disabled={p.quantity === 0}>Add</button>
-                </li>
+                  <button
+                    id={`add-${p._id}`}
+                    className="btn btn-sm"
+                    onClick={() => addToCart(p)}
+                    disabled={p.quantity === 0 || !!cart.find(i => i.productId === p._id)}
+                  >
+                    {p.quantity === 0 ? 'Out of stock' : cart.find(i => i.productId === p._id) ? '✓ Added' : '+ Add'}
+                  </button>
+                </div>
               ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* Right Side: Cart and Summary */}
-        <div style={{ flex: '1 1 500px', minWidth: '300px', background: 'rgba(255,255,255,0.05)', borderRadius: '12px', padding: '20px' }}>
-          <h3>Order Details</h3>
-          <div style={{ minHeight: '300px' }}>
-            <ul style={{ listStyle: 'none', padding: 0 }}>
-              {cart.map(i => (
-                <li key={i.productId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <span style={{ flex: 2 }}>{i.name}</span>
-                  <input type='number' min='1' value={i.quantity} onChange={e => updateQty(i.productId, Number(e.target.value))} style={{ width: '60px', margin: '0 10px' }} />
-                  <span style={{ flex: 1, textAlign: 'right' }}>${(i.price * i.quantity).toFixed(2)}</span>
-                  <button className='btn' style={{ background: '#ff5858', padding: '5px 10px', marginLeft: '10px' }} onClick={() => removeFromCart(i.productId)}>X</button>
-                </li>
-              ))}
-              {cart.length === 0 && <p style={{ textAlign: 'center', color: '#ccc' }}>Cart is empty</p>}
-            </ul>
-          </div>
-
-          <div style={{ borderTop: '2px solid rgba(255,255,255,0.2)', paddingTop: '20px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
-              <div>
-                <label>Discount (%)</label>
-                <input type='number' min='0' max='100' value={discountPercent} onChange={e => setDiscountPercent(Number(e.target.value))} />
-              </div>
-              <div>
-                <label>Payment Mode</label>
-                <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)}>
-                  <option value='Cash'>Cash</option>
-                  <option value='UPI'>UPI</option>
-                  <option value='Card'>Card</option>
-                </select>
-              </div>
             </div>
-
-            <div style={{ fontSize: '1.2rem', padding: '15px', background: 'rgba(255,255,255,0.1)', borderRadius: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total:</span> <strong>${total.toFixed(2)}</strong></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#ccc' }}><span>Tax (5%):</span> <span>+${tax}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4facfe' }}><span>Discount:</span> <span>-${discountVal}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.5rem', marginTop: '10px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '10px' }}>
-                <span>Amount:</span> <strong>${finalAmount.toFixed(2)}</strong>
-              </div>
-            </div>
-
-            <button className='btn' style={{ width: '100%', padding: '15px', fontSize: '1.2rem', marginTop: '20px' }} onClick={handleCheckout} disabled={!cart.length}>Generate Bill</button>
           </div>
-        </div>
 
-        {/* Invoice Modal */}
-        {bill && (
-          <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-            <div style={{ background: '#fff', color: '#333', padding: '32px', borderRadius: '16px', width: '90%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
-              <h2 style={{ textAlign: 'center', color: '#185a9d' }}>Supermarket Invoice</h2>
-              <hr />
-              <div style={{ display: 'flex', justifyContent: 'space-between', margin: '20px 0' }}>
-                <div>ID: <strong>#{bill._id.slice(-6)}</strong></div>
-                <div>{new Date(bill.createdAt).toLocaleDateString()}</div>
-              </div>
-              <table style={{ width: '100%', marginBottom: '20px' }}>
-                <thead>
-                  <tr style={{ background: '#f5f5f5' }}><th style={{ padding: '8px' }}>Item</th><th style={{ padding: '8px' }}>Qty</th><th style={{ padding: '8px' }}>Total</th></tr>
-                </thead>
-                <tbody>
-                  {bill.products.map((item, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #eee' }}>
-                      <td style={{ padding: '8px' }}>{products.find(p => p._id === item.product)?.name || 'Product'}</td>
-                      <td style={{ padding: '8px', textAlign: 'center' }}>{item.quantity}</td>
-                      <td style={{ padding: '8px', textAlign: 'right' }}>${(item.price * item.quantity).toFixed(2)}</td>
-                    </tr>
+          {/* ── RIGHT: Cart + Summary ─────────────────── */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+            {/* Cart */}
+            <div className="glass">
+              <h3 style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-secondary)', marginBottom: 16 }}>
+                Cart ({cart.length} item{cart.length !== 1 ? 's' : ''})
+              </h3>
+
+              {cart.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: 10 }}>🛒</div>
+                  <p>Your cart is empty</p>
+                </div>
+              ) : (
+                <>
+                  {cart.map(i => (
+                    <div key={i.productId} className="cart-item">
+                      <span className="cart-item-name">{i.name}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="999"
+                        value={i.quantity}
+                        className="cart-item-qty"
+                        onChange={e => updateQty(i.productId, Number(e.target.value))}
+                      />
+                      <span className="cart-item-price">₹{(i.price * i.quantity).toFixed(2)}</span>
+                      <button className="btn btn-danger btn-sm" onClick={() => removeFromCart(i.productId)}>✕</button>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-              <div style={{ textAlign: 'right', fontSize: '1.1rem' }}>
-                <p>Tax: ${bill.tax.toFixed(2)}</p>
-                <p>Discount: -${bill.discount.toFixed(2)}</p>
-                <h3 style={{ borderTop: '2px solid #333', paddingTop: '10px' }}>Total: ${bill.finalAmount.toFixed(2)}</h3>
+                </>
+              )}
+            </div>
+
+            {/* Options */}
+            <div className="glass">
+              <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Discount (%)</label>
+                  <input
+                    id="discount-input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={discountPercent}
+                    onChange={e => setDiscountPercent(Number(e.target.value))}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Payment Mode</label>
+                  <select id="payment-mode" value={paymentMode} onChange={e => setPaymentMode(e.target.value)}>
+                    <option value="Cash">💵 Cash</option>
+                    <option value="UPI">📱 UPI</option>
+                    <option value="Card">💳 Card</option>
+                  </select>
+                </div>
               </div>
-              <p style={{ textAlign: 'center', marginTop: '20px' }}>Paid via: <strong>{bill.paymentMode}</strong></p>
-              <button className='btn' style={{ width: '100%', marginTop: '20px' }} onClick={() => setBill(null)}>Close & New Order</button>
+            </div>
+
+            {/* Bill Summary */}
+            <div className="glass">
+              <h3 style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-secondary)', marginBottom: 16 }}>
+                Summary
+              </h3>
+              <div className="bill-summary-row">
+                <span>Subtotal</span>
+                <span>₹{total.toFixed(2)}</span>
+              </div>
+              <div className="bill-summary-row">
+                <span>Tax (5%)</span>
+                <span className="green">+₹{tax.toFixed(2)}</span>
+              </div>
+              <div className="bill-summary-row">
+                <span>Discount ({discountPercent}%)</span>
+                <span className="red">−₹{discountVal.toFixed(2)}</span>
+              </div>
+              <div className="bill-summary-row total">
+                <span>Total</span>
+                <strong style={{ color: 'var(--accent)', fontSize: '1.4rem' }}>₹{finalAmount.toFixed(2)}</strong>
+              </div>
+
+              <button
+                id="checkout-btn"
+                className="btn btn-block btn-lg"
+                style={{ marginTop: 20 }}
+                onClick={handleCheckout}
+                disabled={!cart.length}
+              >
+                {payIcons[paymentMode]} Generate Bill
+              </button>
             </div>
           </div>
-        )}
+        </div>
       </div>
+
+      {/* Invoice Modal */}
+      {bill && (
+        <div className="modal-overlay" onClick={() => setBill(null)}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+
+            <div className="invoice-header">
+              <div style={{ fontSize: '2rem', marginBottom: 8 }}>🧾</div>
+              <h2>Invoice</h2>
+              <p>#{bill._id?.slice(-8).toUpperCase()}</p>
+              <p>{new Date(bill.createdAt).toLocaleString()}</p>
+            </div>
+
+            <table className="invoice-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th style={{ textAlign: 'center' }}>Qty</th>
+                  <th style={{ textAlign: 'right' }}>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bill.products.map((item, idx) => (
+                  <tr key={idx}>
+                    <td>{products.find(p => p._id === (item.product?._id || item.product))?.name || 'Product'}</td>
+                    <td style={{ textAlign: 'center' }}>{item.quantity}</td>
+                    <td style={{ textAlign: 'right' }}>₹{(item.price * item.quantity).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="invoice-totals">
+              <p>Tax: +₹{bill.tax?.toFixed(2)}</p>
+              <p>Discount: −₹{bill.discount?.toFixed(2)}</p>
+              <div className="invoice-grand">Total: ₹{bill.finalAmount?.toFixed(2)}</div>
+            </div>
+
+            <div className="invoice-footer">
+              <p>Paid via <strong>{bill.paymentMode}</strong></p>
+              <p style={{ marginTop: 4 }}>Thank you for shopping with us! 🙏</p>
+            </div>
+
+            <button
+              id="close-invoice"
+              className="btn btn-block"
+              style={{ marginTop: 24, background: 'linear-gradient(135deg,#1a1a2e,#16213e)', color: '#fff', boxShadow: 'none', border: '1px solid #e0e0e0' }}
+              onClick={() => setBill(null)}
+            >
+              ✕ Close &amp; New Order
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

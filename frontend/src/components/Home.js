@@ -2,26 +2,47 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import TopNavbar from './TopNavbar';
 
+const features = [
+  { icon: '🧾', title: 'Smart Billing',      desc: 'Generate instant invoices with tax, discounts & multiple payment modes.' },
+  { icon: '📦', title: 'Inventory Control',  desc: 'Track stock levels, get low-stock alerts and manage expiry dates.' },
+  { icon: '📊', title: 'Rich Reports',       desc: 'Monthly income, expense and profit reports downloadable as Excel.' },
+  { icon: '🔐', title: 'Role-Based Access',  desc: 'Admin and staff roles with granular permission control.' },
+];
+
 function Home() {
   return (
-    <div className='home-container'>
+    <div className="home-container">
+      {/* Animated background */}
+      <div className="home-bg-anim" />
       <TopNavbar />
 
-      {/* Existing content wrapped in container for styling consistency, or remove container if full page desire. 
-          Keeping container but removing background/styles that conflict with new design if needed. 
-          Actually, let's keep the content clean. */}
+      {/* Hero */}
+      <div className="home-badge">✦ Supermarket Management System</div>
 
-      <div style={{ textAlign: 'center', zIndex: 1, padding: '20px' }}>
-        <h1 style={{ fontSize: '3.5rem', marginBottom: 20, color: '#fff', textShadow: '2px 2px 10px rgba(0,0,0,0.5)' }}>
-          Smart Inventory & Billing System
-        </h1>
-        <p style={{ fontSize: '1.4rem', color: '#eee', maxWidth: 700, margin: '0 auto 40px', textShadow: '1px 1px 5px rgba(0,0,0,0.5)' }}>
-          Manage your supermarket's inventory, billing, and reporting with ease. Secure, fast, and user-friendly for both staff and admin.
-        </p>
-        <div style={{ display: 'flex', gap: '20px', justifyContent: 'center' }}>
-          <Link to='/signup' className='btn' style={{ fontSize: '1.2rem', padding: '16px 40px' }}>Sign Up</Link>
-          <Link to='/login' className='btn' style={{ fontSize: '1.2rem', padding: '16px 40px' }}>Login</Link>
-        </div>
+      <h1 className="home-title">
+        Run Your Store<br />
+        <span className="gradient-text">Smarter & Faster</span>
+      </h1>
+
+      <p className="home-subtitle">
+        All-in-one billing, inventory, and reporting platform built for modern supermarkets.
+        Secure, real-time, and beautifully simple.
+      </p>
+
+      <div className="home-cta">
+        <Link to="/signup" className="btn btn-lg">Get Started Free →</Link>
+        <Link to="/login"  className="btn btn-ghost btn-lg">Log In</Link>
+      </div>
+
+      {/* Feature cards */}
+      <div className="home-features">
+        {features.map((f) => (
+          <div key={f.title} className="feature-card">
+            <div className="icon">{f.icon}</div>
+            <h4>{f.title}</h4>
+            <p>{f.desc}</p>
+          </div>
+        ))}
       </div>
     </div>
   );

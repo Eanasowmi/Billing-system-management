@@ -3,16 +3,22 @@ import axios from 'axios';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import TopNavbar from './TopNavbar';
 
+const CustomTooltip = ({ active, payload, label, prefix = '₹' }) => {
+  if (active && payload && payload.length) {
+    return (
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', fontSize: '0.85rem' }}>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>{label}</p>
+        <p style={{ color: 'var(--accent)', fontWeight: 700 }}>{prefix}{payload[0].value?.toFixed(2)}</p>
+      </div>
+    );
+  }
+  return null;
+};
+
 function Dashboard() {
   const [stats, setStats] = useState({
-    todaySales: 0,
-    monthlySales: 0,
-    lowStock: 0,
-    outOfStock: 0,
-    dailyData: [],
-    monthlyProfitData: [],
-    lowStockList: [],
-    expiringSoonList: []
+    todaySales: 0, monthlySales: 0, lowStock: 0, outOfStock: 0,
+    dailyData: [], monthlyProfitData: [], lowStockList: [], expiringSoonList: []
   });
   const [loading, setLoading] = useState(true);
   const token = localStorage.getItem('token');
@@ -20,51 +26,38 @@ function Dashboard() {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        const auth = { headers: { Authorization: `Bearer ${token}` } };
         const [todayRes, monthlyRes, lowStockRes, expiringRes] = await Promise.all([
-          axios.get('/api/billing/today', { headers: { Authorization: `Bearer ${token}` } }),
-          axios.get('/api/billing/monthly', { headers: { Authorization: `Bearer ${token}` } }),
-          axios.get('/api/billing/low-stock', { headers: { Authorization: `Bearer ${token}` } }),
-          axios.get('/api/billing/expiring-soon', { headers: { Authorization: `Bearer ${token}` } })
+          axios.get('/api/billing/today',         auth),
+          axios.get('/api/billing/monthly',       auth),
+          axios.get('/api/billing/low-stock',     auth),
+          axios.get('/api/billing/expiring-soon', auth),
         ]);
 
-        const todaySales = todayRes.data.reduce((sum, b) => sum + b.finalAmount, 0);
-        const monthlySales = monthlyRes.data.reduce((sum, b) => sum + b.finalAmount, 0);
-        const outOfStock = lowStockRes.data.filter(p => p.quantity === 0).length;
+        const todaySales   = todayRes.data.reduce((s, b) => s + b.finalAmount, 0);
+        const monthlySales = monthlyRes.data.reduce((s, b) => s + b.finalAmount, 0);
+        const outOfStock   = lowStockRes.data.filter(p => p.quantity === 0).length;
 
-        // Process daily data for bar chart
         const dailyMap = {};
         todayRes.data.forEach(b => {
-          const hour = new Date(b.createdAt).getHours() + ":00";
-          dailyMap[hour] = (dailyMap[hour] || 0) + b.finalAmount;
+          const h = new Date(b.createdAt).getHours() + ':00';
+          dailyMap[h] = (dailyMap[h] || 0) + b.finalAmount;
         });
         const dailyData = Object.keys(dailyMap).map(k => ({ name: k, sales: dailyMap[k] }));
 
-        // Process monthly profit data for line chart
-        const monthlyMap = {};
+        const monthMap = {};
         monthlyRes.data.forEach(b => {
           const day = new Date(b.createdAt).getDate();
-          // Profit calculation: 15% estimated if cost is not tracked per item in bill, 
-          // but we have purchasePrice in Product now. 
-          // Let's calculate exactly since we have it.
           let profit = 0;
           b.products.forEach(item => {
             const margin = item.price - (item.product?.purchasePrice || 0);
             profit += margin * item.quantity;
           });
-          monthlyMap[day] = (monthlyMap[day] || 0) + profit;
+          monthMap[day] = (monthMap[day] || 0) + profit;
         });
-        const monthlyProfitData = Object.keys(monthlyMap).map(k => ({ name: `Day ${k}`, profit: monthlyMap[k] }));
+        const monthlyProfitData = Object.keys(monthMap).map(k => ({ name: `Day ${k}`, profit: monthMap[k] }));
 
-        setStats({
-          todaySales,
-          monthlySales,
-          lowStock: lowStockRes.data.length,
-          outOfStock,
-          dailyData,
-          monthlyProfitData,
-          lowStockList: lowStockRes.data,
-          expiringSoonList: expiringRes.data
-        });
+        setStats({ todaySales, monthlySales, lowStock: lowStockRes.data.length, outOfStock, dailyData, monthlyProfitData, lowStockList: lowStockRes.data, expiringSoonList: expiringRes.data });
         setLoading(false);
       } catch (err) {
         console.error(err);
@@ -74,89 +67,107 @@ function Dashboard() {
     fetchData();
   }, [token]);
 
-  if (loading) return <div className='dashboard-page'><TopNavbar /><div className='container'>Loading...</div></div>;
+  if (loading) return (
+    <div className="page-wrapper">
+      <div className="page-bg" />
+      <TopNavbar />
+      <div className="spinner" />
+    </div>
+  );
+
+  const cards = [
+    { icon: '💰', label: "Today's Sales",   value: `₹${stats.todaySales.toFixed(2)}`,   accent: '#00d2ff' },
+    { icon: '📅', label: 'Monthly Sales',   value: `₹${stats.monthlySales.toFixed(2)}`,  accent: '#3a7bd5' },
+    { icon: '⚠️', label: 'Low Stock',       value: stats.lowStock,                       accent: '#f5a623' },
+    { icon: '❌', label: 'Out of Stock',    value: stats.outOfStock,                     accent: '#ff5b5b' },
+  ];
 
   return (
-    <div className='dashboard-page'>
+    <div className="page-wrapper">
+      <div className="page-bg" />
       <TopNavbar />
-      <div className='container' style={{ background: 'rgba(255, 255, 255, 0.05)', backdropFilter: 'blur(10px)', width: '95%', maxWidth: '1400px', margin: '20px auto' }}>
-        <h2 style={{ marginBottom: '30px' }}>Management Dashboard</h2>
 
-        {/* Summary Cards */}
-        <div className='dashboard-grid'>
-          <div className='stat-card'>
-            <h3>Today's Sales</h3>
-            <p>${stats.todaySales.toFixed(2)}</p>
-          </div>
-          <div className='stat-card' style={{ borderLeft: '4px solid #4facfe' }}>
-            <h3>Monthly Sales</h3>
-            <p>${stats.monthlySales.toFixed(2)}</p>
-          </div>
-          <div className='stat-card' style={{ borderLeft: '4px solid #ffd200' }}>
-            <h3>Low Stock Items</h3>
-            <p>{stats.lowStock}</p>
-          </div>
-          <div className='stat-card' style={{ borderLeft: '4px solid #ff4d4d' }}>
-            <h3>Out of Stock</h3>
-            <p>{stats.outOfStock}</p>
+      <div className="page-content">
+        <div className="page-title">
+          <div className="page-title-icon">📊</div>
+          <div>
+            <h2>Dashboard</h2>
+            <p>Real-time sales and inventory overview</p>
           </div>
         </div>
 
-        {/* Charts Section */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '20px', marginBottom: '40px' }}>
-          <div style={{ background: 'rgba(255,255,255,0.05)', padding: '20px', borderRadius: '16px' }}>
-            <h3 style={{ marginBottom: '20px' }}>Today's Sales Hourly</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={stats.dailyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis dataKey="name" stroke="#ccc" />
-                <YAxis stroke="#ccc" />
-                <Tooltip contentStyle={{ background: '#333', border: 'none' }} />
-                <Bar dataKey="sales" fill="#43cea2" radius={[4, 4, 0, 0]} />
+        {/* Stat Cards */}
+        <div className="stat-grid">
+          {cards.map(c => (
+            <div key={c.label} className="stat-card" style={{ '--card-accent': c.accent }}>
+              <div className="stat-icon">{c.icon}</div>
+              <h3>{c.label}</h3>
+              <p style={{ color: c.accent }}>{c.value}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Charts */}
+        <div className="charts-grid">
+          <div className="chart-card">
+            <h3>Today's Sales by Hour</h3>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={stats.dailyData} margin={{ left: -10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                <XAxis dataKey="name" stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
+                <YAxis stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Bar dataKey="sales" fill="url(#barGrad)" radius={[6,6,0,0]} />
+                <defs>
+                  <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#00d2ff" />
+                    <stop offset="100%" stopColor="#3a7bd5" />
+                  </linearGradient>
+                </defs>
               </BarChart>
             </ResponsiveContainer>
           </div>
 
-          <div style={{ background: 'rgba(255,255,255,0.05)', padding: '20px', borderRadius: '16px' }}>
-            <h3 style={{ marginBottom: '20px' }}>Monthly Profit Trend</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={stats.monthlyProfitData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis dataKey="name" stroke="#ccc" />
-                <YAxis stroke="#ccc" />
-                <Tooltip contentStyle={{ background: '#333', border: 'none' }} />
-                <Line type="monotone" dataKey="profit" stroke="#4facfe" strokeWidth={3} dot={{ r: 6 }} />
+          <div className="chart-card">
+            <h3>Monthly Profit Trend</h3>
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={stats.monthlyProfitData} margin={{ left: -10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                <XAxis dataKey="name" stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
+                <YAxis stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Line type="monotone" dataKey="profit" stroke="#00d2ff" strokeWidth={2.5} dot={{ r: 4, fill: '#00d2ff' }} activeDot={{ r: 7 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Alerts Section */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
-          <div style={{ background: 'rgba(255,255,255,0.05)', padding: '20px', borderRadius: '16px' }}>
-            <h3 style={{ color: '#ffd200', marginBottom: '15px' }}>⚠️ Inventory Alerts</h3>
-            <div style={{ maxHeight: '250px', overflowY: 'auto' }}>
-              {stats.lowStockList.length === 0 && <p>All items in stock.</p>}
-              {stats.lowStockList.map(p => (
-                <div key={p._id} style={{ padding: '10px', background: 'rgba(255,165,0,0.1)', borderRadius: '8px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>{p.name}</span>
-                  <span style={{ fontWeight: 'bold' }}>Qty: {p.quantity}</span>
+        {/* Alert Lists */}
+        <div className="alerts-grid">
+          <div className="chart-card">
+            <h3 style={{ color: '#f5a623' }}>⚠️ Low Stock Alerts</h3>
+            {stats.lowStockList.length === 0
+              ? <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>All items are well stocked 👍</p>
+              : stats.lowStockList.map(p => (
+                <div key={p._id} className="alert-list-item">
+                  <span style={{ fontSize: '0.88rem' }}>{p.name}</span>
+                  <span className="badge badge-warning">Qty: {p.quantity}</span>
                 </div>
-              ))}
-            </div>
+              ))
+            }
           </div>
 
-          <div style={{ background: 'rgba(255,255,255,0.05)', padding: '20px', borderRadius: '16px' }}>
-            <h3 style={{ color: '#ff4d4d', marginBottom: '15px' }}>📅 Expiry Alerts (Next 30 Days)</h3>
-            <div style={{ maxHeight: '250px', overflowY: 'auto' }}>
-              {stats.expiringSoonList.length === 0 && <p>No items expiring soon.</p>}
-              {stats.expiringSoonList.map(p => (
-                <div key={p._id} style={{ padding: '10px', background: 'rgba(255,77,77,0.1)', borderRadius: '8px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>{p.name}</span>
-                  <span style={{ color: '#ff4d4d' }}>Exp: {new Date(p.expiryDate).toLocaleDateString()}</span>
+          <div className="chart-card">
+            <h3 style={{ color: '#ff5b5b' }}>📅 Expiring Soon (30 days)</h3>
+            {stats.expiringSoonList.length === 0
+              ? <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>No items expiring soon 👍</p>
+              : stats.expiringSoonList.map(p => (
+                <div key={p._id} className="alert-list-item">
+                  <span style={{ fontSize: '0.88rem' }}>{p.name}</span>
+                  <span className="badge badge-danger">{new Date(p.expiryDate).toLocaleDateString()}</span>
                 </div>
-              ))}
-            </div>
+              ))
+            }
           </div>
         </div>
       </div>
